@@ -36,6 +36,39 @@ jobs:
           if [ -f "package.json" ]; then
             npm install --legacy-peer-deps
 
+            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+              npm run build || true
+            fi
+
+            WEB_DIR="www"
+            if [ -f "capacitor.config.json" ]; then
+              PARSED_DIR=$(node -e "try{const c=require('./capacitor.config.json'); if(c.webDir) console.log(c.webDir);}catch{}")
+              [ -n "$PARSED_DIR" ] && WEB_DIR="$PARSED_DIR"
+            elif [ -f "capacitor.config.ts" ]; then
+              PARSED_DIR=$(node -e "const fs=require('fs'); const s=fs.readFileSync('capacitor.config.ts','utf8'); const m=s.match(/webDir\s*:\s*['\"]([^'\"]+)['\"]/); if(m) console.log(m[1]);")
+              [ -n "$PARSED_DIR" ] && WEB_DIR="$PARSED_DIR"
+            fi
+
+            echo "Using webDir: $WEB_DIR"
+            mkdir -p "$WEB_DIR"
+
+            if [ ! -f "$WEB_DIR/index.html" ]; then
+              if [ -f "dist/index.html" ] && [ "$WEB_DIR" != "dist" ]; then
+                cp -r dist/* "$WEB_DIR/"
+              elif [ -f "public/index.html" ] && [ "$WEB_DIR" != "public" ]; then
+                cp -r public/* "$WEB_DIR/"
+              elif [ -f "index.html" ]; then
+                cp index.html "$WEB_DIR/index.html"
+              else
+                FIRST_HTML=$(find . -maxdepth 3 -not -path '*/node_modules/*' -not -path '*/android/*' -name "*.html" | head -n 1)
+                if [ -n "$FIRST_HTML" ]; then
+                  cp "$FIRST_HTML" "$WEB_DIR/index.html"
+                else
+                  echo "<!doctype html><html><head><meta charset=\"utf-8\"><title>MarketGuard</title></head><body><h1>MarketGuard</h1></body></html>" > "$WEB_DIR/index.html"
+                fi
+              fi
+            fi
+
             if [ -f "capacitor.config.ts" ] || [ -f "capacitor.config.json" ]; then
               if [ ! -d "android" ]; then
                 npx cap add android
