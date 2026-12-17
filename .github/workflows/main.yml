@@ -13,12 +13,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Inspect repository structure
-        run: |
-          pwd
-          ls -la
-          find . -maxdepth 3 -not -path '*/.*'
-
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
@@ -39,12 +33,14 @@ jobs:
 
       - name: Build Android APK
         run: |
-          # 如果 package.json 和 android/ 在仓库根目录，直接跑下面这几行；
-          # 如果在子目录（例如 mobile 或 app），先 cd 到对应子目录
           if [ -f "package.json" ]; then
             npm install --legacy-peer-deps
+
             if [ -f "capacitor.config.ts" ] || [ -f "capacitor.config.json" ]; then
-              npx cap sync android || true
+              if [ ! -d "android" ]; then
+                npx cap add android
+              fi
+              npx cap sync android
             fi
           fi
 
@@ -56,7 +52,7 @@ jobs:
             chmod +x gradlew
             ./gradlew assembleDebug
           else
-            echo "未找到 android 目录或 gradlew，请查看上方 Inspect repository structure 的目录输出"
+            echo "未找到 android 目录或 gradlew"
             exit 1
           fi
 
