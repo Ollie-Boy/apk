@@ -8,13 +8,16 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android-app
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+
+      - name: Inspect repository structure
+        run: |
+          pwd
+          ls -la
+          find . -maxdepth 3 -not -path '*/.*'
 
       - name: Set up Node.js
         uses: actions/setup-node@v5
@@ -33,26 +36,33 @@ jobs:
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           echo "$SDK_DIR/platform-tools:$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          ls -la "$SDK_DIR"
 
-      - name: Install dependencies
-        run: npm install --legacy-peer-deps
-
-      - name: Sync Capacitor Android
+      - name: Build Android APK
         run: |
-          if [ -f capacitor.config.ts ] || [ -f capacitor.config.json ]; then
-            npx cap sync android || true
+          # 如果 package.json 和 android/ 在仓库根目录，直接跑下面这几行；
+          # 如果在子目录（例如 mobile 或 app），先 cd 到对应子目录
+          if [ -f "package.json" ]; then
+            npm install --legacy-peer-deps
+            if [ -f "capacitor.config.ts" ] || [ -f "capacitor.config.json" ]; then
+              npx cap sync android || true
+            fi
           fi
 
-      - name: Build Debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ -d "android" ]; then
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          elif [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            echo "未找到 android 目录或 gradlew，请查看上方 Inspect repository structure 的目录输出"
+            exit 1
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
-          path: android-app/android/app/build/outputs/apk/debug/*.apk
+          path: "**/build/outputs/apk/debug/*.apk"
           if-no-files-found: error
